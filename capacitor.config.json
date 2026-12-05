@@ -1,0 +1,12 @@
+{
+  "appId": "com.bor.shop",
+  "appName": "BOR SHOP",
+  "webDir": "public",
+  "server": {
+    "url": "https://YOUR-BOR-SHOP-DOMAIN.onrender.com",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
