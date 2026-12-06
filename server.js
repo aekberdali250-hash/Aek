@@ -253,7 +253,13 @@ app.patch("/api/admin/orders/:id",admin,asyncRoute(async(req,res)=>{
   res.json({order:q.rows[0]});
 }));
 
-app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
+app.get("/admin", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
+app.get("*", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
 app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"حدث خطأ في الخادم"});});
 
 initDb().then(()=>app.listen(PORT,()=>console.log(`BOR SHOP running on ${PORT}`)))
