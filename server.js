@@ -264,3 +264,297 @@ app.use((err,req,res,next)=>{console.error(err);res.status(500).json({error:"ح�
 
 initDb().then(()=>app.listen(PORT,()=>console.log(`BOR SHOP running on ${PORT}`)))
   .catch(err=>{console.error("Startup failed:",err);process.exit(1);});
+
+// ==============================
+// فحص الخدمة والإعدادات
+// ==============================
+
+app.get("/api/health", (req, res) => {
+  res.json({ ok: true, service: "BOR SHOP" });
+});
+
+app.get("/api/config", (req, res) => {
+  res.json({
+    storeName: "BOR SHOP",
+    currency: "DZD",
+    adgemEnabled: Boolean(
+      process.env.ADGEM_APP_ID && process.env.ADGEM_WALL_URL
+    )
+  });
+});
+
+// ==============================
+// إنشاء حساب جديد
+// ==============================
+
+app.post("/api/auth/register", asyncRoute(async (req, res) => {
+  const name = String(req.body.name || "").trim();
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
+
+  if (!name || !email || password.length < 8) {
+    return res.status(400).json({
+      error: "أدخل الاسم والبريد وكلمة مرور من 8 أحرف على الأقل"
+    });
+  }
+
+  const existing = await pool.query(
+    "SELECT id FROM users WHERE lower(email)=$1",
+    [email]
+  );
+
+  if (existing.rowCount) {
+    return res.status(409).json({
+      error: "هذا البريد مسجل من قبل"
+    });
+  }
+
+  const hash = await bcrypt.hash(password, 12);
+
+  const result = await pool.query(
+    `INSERT INTO users(name,email,password_hash,role)
+     VALUES($1,$2,$3,'customer')
+     RETURNING id,name,email,role,points`,
+    [name, email, hash]
+  );
+
+  const user = result.rows[0];
+
+  res.status(201).json({
+    message: "تم إنشاء الحساب بنجاح",
+    token: tokenFor(user),
+    user
+  });
+}));
+
+// ==============================
+// تسجيل الدخول
+// ==============================
+
+app.post("/api/auth/login", asyncRoute(async (req, res) => {
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
+
+  const result = await pool.query(
+    `SELECT id,name,email,password_hash,role,points
+     FROM users WHERE lower(email)=$1`,
+    [email]
+  );
+
+  if (!result.rowCount) {
+    return res.status(401).json({
+      error: "البريد الإلكتروني أو كلمة المرور غير صحيحة"
+    });
+  }
+
+  const user = result.rows[0];
+  const valid = await bcrypt.compare(password, user.password_hash);
+
+  if (!valid) {
+    return res.status(401).json({
+      error: "البريد الإلكتروني أو كلمة المرور غير صحيحة"
+    });
+  }
+
+  delete user.password_hash;
+
+  res.json({
+    message: "تم تسجيل الدخول",
+    token: tokenFor(user),
+    user
+  });
+}));
+
+// ==============================
+// معلومات المستخدم الحالي
+// ==============================
+
+app.get("/api/me", auth, asyncRoute(async (req, res) => {
+  const result = await pool.query(
+    `SELECT id,name,email,role,points
+     FROM users WHERE id=$1`,
+    [req.user.sub]
+  );
+
+  if (!result.rowCount) {
+    return res.status(404).json({
+      error: "الحساب غير موجود"
+    });
+  }
+
+  res.json({ user: result.rows[0] });
+}));
+
+// ==============================
+// عرض المنتجات
+// ==============================
+
+app.get("/api/products", asyncRoute(async (req, res) => {
+  const category = String(req.query.category || "").trim();
+  const search = String(req.query.search || "").trim();
+
+  const result = await pool.query(
+    `SELECT id,name,description,category,price,currency,
+            image_url,stock
+     FROM products
+     WHERE active=TRUE
+       AND ($1='' OR category=$1)
+       AND ($2='' OR name ILIKE '%' || $2 || '%'
+                    OR description ILIKE '%' || $2 || '%')
+     ORDER BY created_at DESC`,
+    [category, search]
+  );
+
+  res.json({ products: result.rows });
+}));
+
+// ==============================
+// التصنيفات
+// ==============================
+
+app.get("/api/categories", asyncRoute(async (req, res) => {
+  const result = await pool.query(
+    `SELECT DISTINCT category
+     FROM products
+     WHERE active=TRUE
+       AND category IS NOT NULL
+       AND category<>''
+     ORDER BY category`
+  );
+
+  res.json({
+    categories: ["الكل", ...result.rows.map(row => row.category)]
+  });
+}));
+
+// ==============================
+// إنشاء طلب جديد
+// ==============================
+
+app.post("/api/orders", auth, asyncRoute(async (req, res) => {
+  const customerName = String(req.body.customer_name || req.body.name || "").trim();
+  const phone = String(req.body.phone || "").trim();
+  const address = String(req.body.address || "").trim();
+  const paymentMethod = String(req.body.payment_method || "cod").trim();
+  const items = Array.isArray(req.body.items) ? req.body.items : [];
+
+  if (!customerName || !phone || !address || !items.length) {
+    return res.status(400).json({
+      error: "يرجى إدخال الاسم والهاتف والعنوان واختيار المنتجات"
+    });
+  }
+
+  if (paymentMethod !== "cod") {
+    return res.status(400).json({
+      error: "الدفع الإلكتروني غير متاح حالياً. اختر الدفع عند الاستلام"
+    });
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    let total = 0;
+    const finalItems = [];
+
+    for (const item of items) {
+      const productId = Number(item.product_id || item.id);
+      const quantity = Math.floor(Number(item.quantity || item.qty || 0));
+
+      if (!Number.isInteger(productId) || productId <= 0 ||
+          !Number.isInteger(quantity) || quantity <= 0 || quantity > 100) {
+        throw new Error("بيانات أحد المنتجات غير صحيحة");
+      }
+
+      const productResult = await client.query(
+        `SELECT id,name,price,currency,stock
+         FROM products
+         WHERE id=$1 AND active=TRUE
+         FOR UPDATE`,
+        [productId]
+      );
+
+      if (!productResult.rowCount) {
+        throw new Error("أحد المنتجات لم يعد متاحاً");
+      }
+
+      const product = productResult.rows[0];
+
+      if (product.stock < quantity) {
+        throw new Error("الكمية المطلوبة غير متوفرة للمنتج: " + product.name);
+      }
+
+      const unitPrice = Number(product.price);
+      const lineTotal = unitPrice * quantity;
+      total += lineTotal;
+
+      finalItems.push({
+        product_id: product.id,
+        name: product.name,
+        price: unitPrice,
+        quantity,
+        currency: product.currency,
+        subtotal: lineTotal
+      });
+
+      await client.query(
+        "UPDATE products SET stock=stock-$1 WHERE id=$2",
+        [quantity, product.id]
+      );
+    }
+
+    const orderResult = await client.query(
+      `INSERT INTO orders
+       (user_id,customer_name,phone,address,country,
+        payment_method,payment_status,order_status,total,currency,items)
+       VALUES($1,$2,$3,$4,$5,$6,'pending','new',$7,'DZD',$8)
+       RETURNING *`,
+      [
+        req.user.sub,
+        customerName,
+        phone,
+        address,
+        String(req.body.country || "DZ"),
+        paymentMethod,
+        total,
+        JSON.stringify(finalItems)
+      ]
+    );
+
+    await client.query("COMMIT");
+
+    res.status(201).json({
+      message: "تم استلام طلبك بنجاح",
+      order: orderResult.rows[0]
+    });
+
+  } catch (error) {
+    await client.query("ROLLBACK");
+
+    res.status(400).json({
+      error: error.message || "تعذر إنشاء الطلب"
+    });
+
+  } finally {
+    client.release();
+  }
+}));
+
+// ==============================
+// طلبات المستخدم
+// ==============================
+
+app.get("/api/orders/mine", auth, asyncRoute(async (req, res) => {
+  const result = await pool.query(
+    `SELECT id,customer_name,phone,address,payment_method,
+            payment_status,order_status,total,currency,items,created_at
+     FROM orders
+     WHERE user_id=$1
+     ORDER BY created_at DESC`,
+    [req.user.sub]
+  );
+
+  res.json({ orders: result.rows });
+}));
+
