@@ -929,9 +929,9 @@ app.get("/admin", (req, res) => {
   );
 });
 
-app.get("*", (req, res) => {
+app.get("/admin", (req, res) => {
   res.sendFile(
-    path.join(__dirname, "public", "index.html")
+    path.join(__dirname, "public", "admin.html")
   );
 });
 
