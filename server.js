@@ -13,6 +13,10 @@ const path = require("path");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// =================================
+// الاتصال بقاعدة البيانات
+// =================================
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_URL &&
@@ -32,6 +36,7 @@ app.use(express.json({
 }));
 
 app.use(express.urlencoded({ extended: false }));
+
 app.use(express.static(path.join(__dirname, "public")));
 
 const asyncRoute = fn =>
@@ -378,7 +383,7 @@ app.get("/api/me", auth, asyncRoute(async (req, res) => {
 }));
 
 // =================================
-// المنتجات
+// المنتجات للمتجر
 // =================================
 
 app.get("/api/products", asyncRoute(async (req, res) => {
@@ -722,7 +727,7 @@ app.get("/api/adgem/wall", auth, (req, res) => {
       error: "رابط AdGem غير صحيح"
     });
   }
-});
+}));
 
 // =================================
 // لوحة الإدارة: الإحصائيات
@@ -753,6 +758,23 @@ app.get("/api/admin/summary", admin, asyncRoute(async (req, res) => {
     orders: orders.rows[0].n,
     sales: sales.rows[0].total,
     points: points.rows[0].total
+  });
+}));
+
+// =================================
+// جلب جميع المنتجات للمدير
+// =================================
+
+app.get("/api/admin/products", admin, asyncRoute(async (req, res) => {
+  const result = await pool.query(
+    `SELECT id,name,description,category,price,currency,
+            image_url,stock,active,created_at
+     FROM products
+     ORDER BY created_at DESC`
+  );
+
+  res.json({
+    products: result.rows
   });
 }));
 
@@ -789,6 +811,12 @@ app.post("/api/admin/products", admin, asyncRoute(async (req, res) => {
     });
   }
 
+  if (!["DZD", "USD", "EUR"].includes(currency)) {
+    return res.status(400).json({
+      error: "العملة غير صحيحة"
+    });
+  }
+
   let result;
 
   if (id) {
@@ -806,7 +834,7 @@ app.post("/api/admin/products", admin, asyncRoute(async (req, res) => {
         currency,
         image_url,
         productStock,
-        active,
+        Boolean(active),
         id
       ]
     );
@@ -831,7 +859,7 @@ app.post("/api/admin/products", admin, asyncRoute(async (req, res) => {
         currency,
         image_url,
         productStock,
-        active
+        Boolean(active)
       ]
     );
   }
@@ -843,7 +871,7 @@ app.post("/api/admin/products", admin, asyncRoute(async (req, res) => {
 }));
 
 // =================================
-// حذف منتج دون حذف بياناته نهائياً
+// إخفاء منتج دون حذف بياناته نهائياً
 // =================================
 
 app.delete("/api/admin/products/:id", admin, asyncRoute(async (req, res) => {
@@ -920,14 +948,8 @@ app.patch("/api/admin/orders/:id", admin, asyncRoute(async (req, res) => {
 }));
 
 // =================================
-// صفحات المتجر
+// صفحة لوحة الإدارة
 // =================================
-
-app.get("/admin", (req, res) => {
-  res.sendFile(
-    path.join(__dirname, "public", "index.html")
-  );
-});
 
 app.get("/admin", (req, res) => {
   res.sendFile(
