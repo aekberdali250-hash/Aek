@@ -1,1 +1,508 @@
 
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123c32">
+<title>إدارة BOR SHOP</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f3f6f4;color:#20352e}
+header{background:#123c32;color:white;padding:18px 5%;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:21px;margin:0}
+button{border:0;border-radius:9px;padding:11px 16px;cursor:pointer;font-weight:bold}
+.primary{background:#d8a928;color:#172b24}
+.dark{background:#123c32;color:white}
+.danger{background:#b52c35;color:white}
+.light{background:#e8eee9;color:#123c32}
+main{max-width:1150px;margin:25px auto;padding:0 15px}
+.panel{background:white;padding:20px;border-radius:15px;margin-bottom:18px;box-shadow:0 3px 14px #102c2010}
+h2{margin-top:0;font-size:20px}
+input,textarea,select{width:100%;padding:12px;border:1px solid #d5dfd8;border-radius:9px;margin:6px 0 13px;font:inherit;background:white}
+textarea{min-height:75px;resize:vertical}
+label{font-size:14px;font-weight:bold}
+.login{max-width:430px;margin:65px auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+.stat{background:#edf4ef;padding:17px;border-radius:12px}
+.stat span{display:block;color:#65766c;font-size:13px}
+.stat strong{display:block;font-size:25px;margin-top:8px;color:#123c32}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+table{width:100%;border-collapse:collapse;min-width:650px}
+th,td{padding:12px 9px;text-align:right;border-bottom:1px solid #e7ece8;font-size:14px}
+th{background:#f0f5f1}
+.table-wrap{overflow-x:auto}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.actions button{padding:8px 10px;font-size:12px}
+.hidden{display:none!important}
+.muted{color:#75847b;font-size:13px}
+.status{padding:5px 9px;border-radius:20px;background:#edf4ef;font-size:12px}
+.notice{padding:12px;border-radius:9px;margin:10px 0;background:#fff3d5;color:#664b0b}
+#message{margin:10px 0;color:#a52b2b}
+footer{text-align:center;padding:25px;color:#7b8980}
+@media(max-width:650px){.grid{grid-template-columns:1fr}header{padding:15px}main{margin:15px auto}.panel{padding:15px}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1> BOR SHOP | لوحة الإدارة</h1>
+  <div class="actions">
+    <button class="light" onclick="location.href='/'">زيارة المتجر</button>
+    <button class="primary" id="logoutBtn">تسجيل الخروج</button>
+  </div>
+</header>
+
+<main>
+
+<section id="loginPanel" class="panel login">
+  <h2>دخول المدير</h2>
+  <p class="muted">سجّل الدخول بحساب المدير الخاص بالمتجر.</p>
+  <form id="loginForm">
+    <label>البريد الإلكتروني</label>
+    <input id="email" type="email" required autocomplete="username" placeholder="البريد الإلكتروني">
+    <label>كلمة المرور</label>
+    <input id="password" type="password" required autocomplete="current-password" placeholder="كلمة المرور">
+    <button class="dark" style="width:100%">دخول إلى لوحة الإدارة</button>
+  </form>
+  <div id="loginMessage"></div>
+</section>
+
+<section id="dashboard" class="hidden">
+
+  <div class="panel">
+    <h2>مرحباً بك في لوحة الإدارة</h2>
+    <p class="muted" id="adminIdentity"></p>
+    <div class="stats">
+      <div class="stat"><span>المستخدمون</span><strong id="sUsers">0</strong></div>
+      <div class="stat"><span>المنتجات النشطة</span><strong id="sProducts">0</strong></div>
+      <div class="stat"><span>الطلبات</span><strong id="sOrders">0</strong></div>
+      <div class="stat"><span>إجمالي المبيعات</span><strong id="sSales">0</strong></div>
+      <div class="stat"><span>نقاط المستخدمين</span><strong id="sPoints">0</strong></div>
+    </div>
+    <div id="dashboardMessage" class="muted"></div>
+    <button class="dark" onclick="refreshAll()">تحديث البيانات</button>
+  </div>
+
+  <section class="panel" id="productPanel">
+    <h2 id="productFormTitle">إضافة منتج جديد</h2>
+    <form id="productForm">
+      <input id="productId" type="hidden">
+
+      <div class="grid">
+        <div>
+          <label>اسم المنتج</label>
+          <input id="productName" required maxlength="180" placeholder="اسم المنتج">
+        </div>
+        <div>
+          <label>التصنيف</label>
+          <input id="productCategory" maxlength="100" value="عام" placeholder="إلكترونيات">
+        </div>
+        <div>
+          <label>السعر</label>
+          <input id="productPrice" type="number" min="0" step="0.01" required>
+        </div>
+        <div>
+          <label>العملة</label>
+          <select id="productCurrency">
+            <option value="DZD">DZD - دينار جزائري</option>
+            <option value="USD">USD - دولار</option>
+            <option value="EUR">EUR - يورو</option>
+          </select>
+        </div>
+        <div>
+          <label>المخزون</label>
+          <input id="productStock" type="number" min="0" step="1" value="0" required>
+        </div>
+        <div>
+          <label>رابط صورة المنتج</label>
+          <input id="productImage" type="url" placeholder="https://example.com/image.jpg">
+        </div>
+      </div>
+
+      <label>وصف المنتج</label>
+      <textarea id="productDescription" placeholder="اكتب وصف المنتج"></textarea>
+
+      <label>
+        <input id="productActive" type="checkbox" checked style="width:auto;margin-left:7px">
+        المنتج نشط ويظهر في المتجر
+      </label>
+
+      <div class="actions">
+        <button class="primary" type="submit">حفظ المنتج</button>
+        <button class="light" type="button" onclick="resetProductForm()">إلغاء التعديل</button>
+      </div>
+    </form>
+    <div id="productMessage"></div>
+  </section>
+
+  <section class="panel">
+    <h2>إدارة المنتجات</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>المنتج</th>
+            <th>السعر</th>
+            <th>المخزون</th>
+            <th>الحالة</th>
+            <th>الإجراءات</th>
+          </tr>
+        </thead>
+        <tbody id="productsTable">
+          <tr><td colspan="5">جارٍ تحميل المنتجات...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>إدارة الطلبات</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>رقم الطلب</th>
+            <th>الزبون</th>
+            <th>الهاتف</th>
+            <th>المبلغ</th>
+            <th>الحالة</th>
+            <th>التاريخ</th>
+            <th>الإجراء</th>
+          </tr>
+        </thead>
+        <tbody id="ordersTable">
+          <tr><td colspan="7">جارٍ تحميل الطلبات...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</section>
+</main>
+
+<footer>BOR SHOP © 2026</footer>
+
+<script>
+"use strict";
+
+const $ = selector => document.querySelector(selector);
+
+let token = localStorage.getItem("bor_token") || "";
+let currentProducts = [];
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  })[char]);
+}
+
+async function api(url, options = {}) {
+  const headers = {
+    ...(options.body ? {"Content-Type":"application/json"} : {}),
+    ...(options.headers || {}),
+    ...(token ? {Authorization:"Bearer " + token} : {})
+  };
+
+  const response = await fetch(url, {
+    ...options,
+    headers
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.error || "حدث خطأ أثناء الاتصال بالخادم");
+  }
+
+  return data;
+}
+
+function showLogin(message = "") {
+  $("#loginPanel").classList.remove("hidden");
+  $("#dashboard").classList.add("hidden");
+  $("#loginMessage").textContent = message;
+}
+
+function showDashboard(user) {
+  $("#loginPanel").classList.add("hidden");
+  $("#dashboard").classList.remove("hidden");
+  $("#adminIdentity").textContent =
+    "الحساب: " + user.email + " | الصلاحية: مدير";
+}
+
+async function verifyAdmin() {
+  if (!token) {
+    showLogin();
+    return;
+  }
+
+  try {
+    const data = await api("/api/me");
+
+    if (!data.user || data.user.role !== "admin") {
+      token = "";
+      localStorage.removeItem("bor_token");
+      showLogin("هذا الحساب ليس لديه صلاحية المدير. تحقق من إعدادات Render.");
+      return;
+    }
+
+    showDashboard(data.user);
+    await refreshAll();
+
+  } catch (error) {
+    token = "";
+    localStorage.removeItem("bor_token");
+    showLogin(error.message);
+  }
+}
+
+$("#loginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const message = $("#loginMessage");
+  message.textContent = "جارٍ تسجيل الدخول...";
+
+  try {
+    const data = await api("/api/auth/login", {
+      method:"POST",
+      body:JSON.stringify({
+        email:$("#email").value.trim(),
+        password:$("#password").value
+      })
+    });
+
+    token = data.token;
+    localStorage.setItem("bor_token", token);
+
+    if (!data.user || data.user.role !== "admin") {
+      token = "";
+      localStorage.removeItem("bor_token");
+      throw new Error("الحساب غير مصرح له بالدخول إلى لوحة الإدارة.");
+    }
+
+    showDashboard(data.user);
+    await refreshAll();
+
+  } catch (error) {
+    message.textContent = error.message;
+  }
+});
+
+$("#logoutBtn").addEventListener("click", () => {
+  token = "";
+  localStorage.removeItem("bor_token");
+  showLogin("تم تسجيل الخروج.");
+});
+
+async function refreshAll() {
+  $("#dashboardMessage").textContent = "جارٍ تحديث البيانات...";
+
+  try {
+    await Promise.all([
+      loadSummary(),
+      loadProducts(),
+      loadOrders()
+    ]);
+
+    $("#dashboardMessage").textContent = "تم تحديث البيانات بنجاح.";
+
+  } catch (error) {
+    $("#dashboardMessage").textContent = error.message;
+  }
+}
+
+async function loadSummary() {
+  const data = await api("/api/admin/summary");
+
+  $("#sUsers").textContent = data.users ?? 0;
+  $("#sProducts").textContent = data.products ?? 0;
+  $("#sOrders").textContent = data.orders ?? 0;
+  $("#sSales").textContent =
+    Number(data.sales || 0).toLocaleString("ar-DZ");
+  $("#sPoints").textContent =
+    Number(data.points || 0).toLocaleString("ar-DZ");
+}
+
+async function loadProducts() {
+  const data = await api("/api/admin/products");
+  currentProducts = data.products || [];
+
+  const body = $("#productsTable");
+
+  if (!currentProducts.length) {
+    body.innerHTML = '<tr><td colspan="5">لا توجد منتجات.</td></tr>';
+    return;
+  }
+
+  body.innerHTML = currentProducts.map(product => `
+    <tr>
+      <td>
+        <strong>${escapeHTML(product.name)}</strong>
+        <div class="muted">${escapeHTML(product.category || "")}</div>
+      </td>
+      <td>${escapeHTML(product.price)} ${escapeHTML(product.currency)}</td>
+      <td>${escapeHTML(product.stock)}</td>
+      <td><span class="status">${product.active ? "نشط" : "مخفي"}</span></td>
+      <td>
+        <div class="actions">
+          <button class="light" onclick="editProduct('${product.id}')">تعديل</button>
+          <button class="danger" onclick="deleteProduct('${product.id}')">إخفاء</button>
+        </div>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function editProduct(id) {
+  const product = currentProducts.find(item => String(item.id) === String(id));
+  if (!product) return;
+
+  $("#productId").value = product.id;
+  $("#productName").value = product.name || "";
+  $("#productCategory").value = product.category || "عام";
+  $("#productPrice").value = product.price || 0;
+  $("#productCurrency").value = product.currency || "DZD";
+  $("#productStock").value = product.stock || 0;
+  $("#productImage").value = product.image_url || "";
+  $("#productDescription").value = product.description || "";
+  $("#productActive").checked = Boolean(product.active);
+  $("#productFormTitle").textContent = "تعديل المنتج رقم " + product.id;
+
+  $("#productPanel").scrollIntoView({behavior:"smooth"});
+}
+
+function resetProductForm() {
+  $("#productForm").reset();
+  $("#productId").value = "";
+  $("#productStock").value = 0;
+  $("#productActive").checked = true;
+  $("#productFormTitle").textContent = "إضافة منتج جديد";
+  $("#productMessage").textContent = "";
+}
+
+$("#productForm").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const message = $("#productMessage");
+  message.textContent = "جارٍ حفظ المنتج...";
+
+  const product = {
+    id:$("#productId").value || undefined,
+    name:$("#productName").value.trim(),
+    category:$("#productCategory").value.trim() || "عام",
+    price:Number($("#productPrice").value),
+    currency:$("#productCurrency").value,
+    stock:Number($("#productStock").value),
+    image_url:$("#productImage").value.trim(),
+    description:$("#productDescription").value.trim(),
+    active:$("#productActive").checked
+  };
+
+  try {
+    await api("/api/admin/products", {
+      method:"POST",
+      body:JSON.stringify(product)
+    });
+
+    message.textContent = "تم حفظ المنتج بنجاح.";
+    resetProductForm();
+    await loadProducts();
+    await loadSummary();
+
+  } catch (error) {
+    message.textContent = error.message;
+  }
+});
+
+async function deleteProduct(id) {
+  if (!confirm("هل تريد إخفاء هذا المنتج من المتجر؟")) return;
+
+  try {
+    await api("/api/admin/products/" + encodeURIComponent(id), {
+      method:"DELETE"
+    });
+
+    await loadProducts();
+    await loadSummary();
+
+    alert("تم إخفاء المنتج.");
+
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+const orderStatuses = {
+  new:"جديد",
+  confirmed:"مؤكد",
+  shipped:"تم الشحن",
+  delivered:"تم التسليم",
+  cancelled:"ملغى"
+};
+
+async function loadOrders() {
+  const data = await api("/api/admin/orders");
+  const orders = data.orders || [];
+  const body = $("#ordersTable");
+
+  if (!orders.length) {
+    body.innerHTML = '<tr><td colspan="7">لا توجد طلبات حتى الآن.</td></tr>';
+    return;
+  }
+
+  body.innerHTML = orders.map(order => {
+    const date = order.created_at
+      ? new Date(order.created_at).toLocaleDateString("ar-DZ")
+      : "";
+
+    const statusOptions = Object.entries(orderStatuses).map(([value,label]) =>
+      `<option value="${value}" ${order.order_status === value ? "selected" : ""}>${label}</option>`
+    ).join("");
+
+    return `
+      <tr>
+        <td>#${escapeHTML(order.id)}</td>
+        <td>${escapeHTML(order.customer_name)}</td>
+        <td>${escapeHTML(order.phone)}</td>
+        <td>${escapeHTML(order.total)} ${escapeHTML(order.currency)}</td>
+        <td>${escapeHTML(orderStatuses[order.order_status] || order.order_status)}</td>
+        <td>${escapeHTML(date)}</td>
+        <td>
+          <div class="actions">
+            <select id="status-${escapeHTML(order.id)}">${statusOptions}</select>
+            <button class="dark" onclick="updateOrder('${order.id}')">حفظ</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+async function updateOrder(id) {
+  const select = document.getElementById("status-" + id);
+
+  try {
+    await api("/api/admin/orders/" + encodeURIComponent(id), {
+      method:"PATCH",
+      body:JSON.stringify({status:select.value})
+    });
+
+    alert("تم تحديث حالة الطلب.");
+    await loadOrders();
+    await loadSummary();
+
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+verifyAdmin();
+</script>
+</body>
+</html>
+
